@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "bin/*.js",
+    "crew.config.example.ts",
+    "src/lib/adapters/*/index.ts",
+    "src/main.ts",
+    "vitest.shared.ts"
+  ],
+  "ignore": ["scripts/generateEmoji.mts"],
+  "ignoreBinaries": ["op"],
+  "ignoreDependencies": ["@nx/js"]
+}

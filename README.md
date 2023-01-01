@@ -1,0 +1,180 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./static/groundcrew-wordmark-dark.svg">
+    <img alt="groundcrew" src="./static/groundcrew-wordmark-light.svg" height="96">
+  </picture>
+</p>
+
+<p align="center">
+  Dispatch your task backlog to local, interactive AI coding agents. One git worktree per task, sandboxed by default.
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@clipboard-health/groundcrew"><img alt="npm" src="https://img.shields.io/npm/v/@clipboard-health/groundcrew?style=flat-square&label=npm&color=FF6D00&labelColor=18181b"></a>
+  <a href="https://www.npmjs.com/package/@clipboard-health/groundcrew"><img alt="downloads" src="https://img.shields.io/npm/dw/@clipboard-health/groundcrew?style=flat-square&label=downloads&color=18181b&labelColor=18181b"></a>
+  <a href="https://github.com/ClipboardHealth/groundcrew/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/ClipboardHealth/groundcrew/ci.yml?style=flat-square&label=ci&color=77d94e&labelColor=18181b"></a>
+  <a href="./LICENSE"><img alt="license" src="https://img.shields.io/npm/l/@clipboard-health/groundcrew?style=flat-square&label=license&color=18181b&labelColor=18181b"></a>
+</p>
+
+<p align="center">
+  <a href="./static/demo.tape"><img alt="Groundcrew dispatching tasks into tmux panes with coding agents running in parallel" src="./static/demo.gif" width="800"></a>
+</p>
+
+Groundcrew watches assigned tasks, creates isolated worktrees, launches agent CLIs in dedicated terminals, and leaves each task's work on its own PR-ready branch. For the backstory, read _[Tickets to pull requests while you sleep](https://www.clipboardworks.com/resources/blog/tickets-to-pull-requests-while-you-sleep)_.
+
+## Why
+
+- **Local.** Agents run on your machine with your tools, shell, and credentials. That makes them more steerable than remote agents, and easy to nudge when they drift.
+- **Interactive.** Each task launches the real `claude` or `codex` CLI in its own terminal pane, not a wrapper that approximates it. Watch any session live and take over when you need to.
+- **One worktree per task.** Agents work in parallel without stepping on each other.
+- **Sandboxed by default.** Safehouse or Docker Sandboxes isolate each agent on the host; `none` is an explicit escape hatch.
+- **Pluggable task sources.** Linear by default; Jira and local files via [task sources](./docs/task-sources.md).
+- **Multi-agent routing.** Ships `claude` and `codex` presets; bring your own CLI in config.
+
+## Prerequisites
+
+`crew doctor` checks all of these, so you can install as you go.
+
+- **Node >= 24:** [nvm](https://github.com/nvm-sh/nvm): `nvm install 24`.
+- **git:** e.g., `brew install git`, `apt install git`.
+- **A terminal multiplexer:** [tmux](https://github.com/tmux/tmux/wiki/Installing) (cross-platform), [cmux](https://cmux.com/) (macOS), or [zellij](https://zellij.dev/).
+- **An agent CLI:** [Claude Code](https://code.claude.com/docs/en/quickstart) and/or [Codex](https://developers.openai.com/codex/quickstart?setup=cli).
+- **A sandbox runner:** [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (cross-platform) or [Safehouse](https://agent-safehouse.dev/) on macOS. Skip only with `--runner none`.
+
+## Quickstart
+
+```bash
+# 1. Install groundcrew.
+npm install -g @clipboard-health/groundcrew@latest
+
+# 2. Scaffold a global config. Agents are sandboxed by default
+#    (Safehouse/Docker Sandboxes); add --runner none to run unsandboxed on the host.
+crew init --global --project-dir ~/dev --repo OWNER/REPO --agent claude
+
+# 3. Run the clone commands printed by `crew init`.
+
+# 4. Set the clearance egress proxy allowlist.
+export CLEARANCE_ALLOW_HOSTS_FILES="$(npm root -g)/@clipboard-health/groundcrew/clearance-allow-hosts"
+
+# 5. Using Linear? Export your API key. (Jira and other trackers: see Task Pickup.)
+export GROUNDCREW_LINEAR_API_KEY="lin_api_..."
+
+# 6. Verify setup, then dispatch.
+crew doctor
+crew run --watch
+```
+
+`crew init --global` writes config to `${XDG_CONFIG_HOME:-$HOME/.config}/groundcrew/`. Pass `--repo` more than once for multiple repos. `--agent claude` or `--agent codex` chooses the single built-in agent preset to enable in the generated config.
+
+## Task Pickup
+
+**Not on Linear?** Use Jira or local files via [task sources](./docs/task-sources.md).
+
+Linear works out of the box: assign tasks to yourself and add an `agent-*` label.
+
+- `agent-claude`, `agent-codex`, or `agent-<name>` routes to that agent.
+- `agent-any` routes to the enabled agent with the most session headroom, after skipping agents over their session limit or weekly paced budget.
+- Tasks without an `agent-*` label are ignored by `crew run`; dispatch one manually with `crew start <TASK>`.
+
+Groundcrew scans `workspace.knownRepositories` to infer which repo a task belongs to.
+
+A task blocked by non-terminal blockers is skipped until those blockers are done.
+
+### The task description is the prompt
+
+Groundcrew sends each agent a generic unattended-execution prompt plus the task title and description. The prompt says how to work: read the repo instructions, make the smallest sensible change, verify it, and produce the requested output. The task description says what to do.
+
+Write tasks as complete agent instructions: the goal, the context and constraints, links to logs or screenshots, how to verify, and the output you want. A vague task gets a vague PR.
+
+## Commands
+
+```bash
+crew init [--global | --local] [--force] [--dry-run]     # create a crew.config.ts
+          [--project-dir <dir>] [--repo <repo>]...
+          [--runner <auto|safehouse|sdx|none>] [--agent <claude|codex>]
+crew doctor                                              # check setup
+crew source list|verify [<source>]                       # inspect configured task sources
+crew task list [--source <name>]                         # list tasks across sources
+crew task get <TASK> [--source <name>] [--prompt]        # inspect one task or its prompt
+crew task create "Title" --source <name> [--agent <name>] # create a source task
+crew task validate [<source>]                            # validate task content
+crew status [<TASK>]                                   # inspect current state or one task
+crew run [--watch]                                       # one-shot or --watch forever
+crew start <TASK>                                      # provision + launch one task now
+crew stop <TASK> [--reason <text>]                     # stop workspace, keep worktree
+crew resume <TASK>                                     # reopen a paused task
+crew cleanup [--force] <TASK>                          # tear down every worktree for a task
+crew upgrade [<version>]                                 # reinstall crew globally through npm
+```
+
+See [command details](./docs/commands.md) for status output, doctor behavior, and the stop/resume workflow.
+
+## Configuration
+
+Workspace settings and at least one enabled agent are required; everything else has a default.
+
+```ts
+import type { Config } from "@clipboard-health/groundcrew";
+
+export default {
+  workspace: {
+    projectDir: "~/dev",
+    // Optional: all worktrees go here regardless of where each repo lives.
+    // worktreeDir: "~/dev/worktrees",
+    // Strings live under projectDir; use { name, projectDirOverride } to override per repo.
+    knownRepositories: ["OWNER/REPO"],
+  },
+  agents: {
+    default: "claude",
+    definitions: {
+      claude: {},
+    },
+  },
+  defaults: {
+    hooks: {
+      // No-op placeholder; replace with your repo's setup, e.g. "npm ci".
+      prepareWorktree: "true",
+    },
+  },
+} satisfies Config;
+```
+
+Changing `workspace.worktreeDir` only affects worktrees discovered under the new
+root. Clean up existing worktrees before switching it, or temporarily unset
+`worktreeDir` when you need `crew cleanup` to find worktrees created beside the
+repos.
+
+There is no `linear` config block. Groundcrew reads `GROUNDCREW_LINEAR_API_KEY` first, then falls back to `LINEAR_API_KEY`.
+
+## Reference
+
+- [Configuration](./docs/configuration.md): discovery order, repo layout, full config table, prompt customization.
+- [Runners](./docs/runners.md): Safehouse, Docker Sandboxes, and the `none` escape hatch.
+- [Credentials](./docs/credentials.md): Linear API keys, 1Password, build secrets, and `preLaunch`.
+- [Prepare worktree hooks](./docs/setup-hooks.md): `.groundcrew/config.json` `hooks.prepareWorktree` for per-repo dependency setup.
+- [Task sources](./docs/task-sources.md): custom shell/Jira/local-plan adapters.
+- [Troubleshooting](./docs/troubleshooting.md): common operational pitfalls and fixes.
+
+## Development
+
+Clone the repo and run the CLI from TypeScript source:
+
+```bash
+cd ~/dev/c/groundcrew
+node --run crew -- doctor
+
+# With 1Password for GROUNDCREW_LINEAR_API_KEY:
+node --run crew:op -- run --watch
+```
+
+Both forms discover config through cosmiconfig. Source edits in `src/**` are picked up on the next invocation. Requires Node >= 24.
+
+Regenerate the README demo with VHS:
+
+```bash
+./static/render-demo.sh
+```
+
+## License
+
+[MIT](./LICENSE)
